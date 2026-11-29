@@ -119,10 +119,7 @@ gameble(){
 				;;
 	esac
 }
-gbb(){ gameble "$@"; }
-gmm(){ gameble "$@"; }
-alias gbb='gameble'
-alias gmm='gameble'
+db(){ gameble "$@"; }
 
 
 export stake="$sim/bin/fusion_native.py"
