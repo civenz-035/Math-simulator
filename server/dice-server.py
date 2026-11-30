@@ -11,6 +11,7 @@ Endpoints
   GET  /get?file=dice|fusion parsed config (secrets are always redacted)
   POST /set?file=dice|fusion comment-safe config writer (secrets ignored)
   POST /run                  roll.py or fusion_bot.py, sync or async
+  POST /run/live             fusion_native.py --live (real-money betting via Stake API)
   GET  /run/status?id=...    async job progress / final result
   POST /calc                 survivor/basebet solver
   GET  /presets              preset definitions from bin/presets.py
@@ -20,9 +21,10 @@ Endpoints
   GET  /icons/<file>.png     PWA icons
 
 Safety
-  - Never passes --live to any engine; simulation only.
+  - Live mode requires explicit "live: true" in request body
   - Secrets (API keys / tokens) are never returned by /get and are never
     written back by /set. Only non-secret keys are editable from the UI.
+  - Live runs require STAKE_API_KEY in config or environment
   - Simulation runs use temporary config files, so tracked configs are not
     modified by the Lab tab.
 """
@@ -65,6 +67,7 @@ ICONS_DIR = os.path.join(WEB_DIR, "icons")
 
 DICE_PY = os.path.join(REPO_ROOT, "bin", "roll.py")
 FUSION_PY = os.path.join(REPO_ROOT, "bin", "fusion_bot.py")
+FUSION_NATIVE_PY = os.path.join(REPO_ROOT, "bin", "fusion_native.py")
 
 LOG_DIR = os.path.join(REPO_ROOT, "logs")
 CSV_LATEST = os.path.join(LOG_DIR, "dice_session_latest.csv")
@@ -472,6 +475,48 @@ class BusyError(RuntimeError):
 RUN_LOCK = threading.Lock()
 
 
+def test_live_connection(api_key: str, currency: str = "trx") -> dict:
+    """Test Stake API connection and return balance info.
+    
+    Returns dict with:
+        - connected: bool
+        - balance: float (available balance in currency)
+        - userId: str (user ID from Stake)
+        - error: str (error message if failed)
+    """
+    try:
+        import importlib.util
+        stake_api_path = os.path.join(REPO_ROOT, "lib", "stake_api.py")
+        if not os.path.exists(stake_api_path):
+            return {"connected": False, "error": "stake_api.py not found"}
+        
+        spec = importlib.util.spec_from_file_location("stake_api", stake_api_path)
+        if not spec or not spec.loader:
+            return {"connected": False, "error": "Failed to load stake_api module"}
+        
+        stake_api = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(stake_api)
+        
+        client = stake_api.StakeClient(api_key=api_key)
+        connected, msg, lat = client.test_connection()
+        
+        if not connected:
+            return {"connected": False, "error": msg}
+        
+        balance = client.get_currency_balance(currency)
+        info = client.get_account_info()
+        
+        return {
+            "connected": True,
+            "balance": balance,
+            "currency": currency.upper(),
+            "userId": info.get("id", ""),
+            "latency": round(lat * 1000, 0),
+        }
+    except Exception as e:
+        return {"connected": False, "error": str(e)}
+
+
 def _extract_result_json(stdout: str):
     """Handle both roll.py's bare JSON and fusion_bot.py's wrapped marker."""
     for line in stdout.splitlines():
@@ -659,10 +704,21 @@ def run_simulation_job(body: dict, job: dict | None = None) -> dict:
         )
         seed = _num(body, "seed", default=None, cast=int)
         vault = _num(body, "vault", default=None, cast=int)
-
+        
+        # Live API support
+        is_live = bool(body.get("live"))
+        currency = str(body.get("currency") or "trx").lower()
+        api_key = body.get("apiKey") or os.environ.get("STAKE_API_KEY") or cfg.get("STAKE_API_KEY", "")
+        
+        # Select fusion engine based on live mode
+        engine_path = FUSION_NATIVE_PY if is_live else FUSION_PY
+        
+        if is_live and not os.path.exists(FUSION_NATIVE_PY):
+            raise RuntimeError("fusion_native.py not found — live mode unavailable")
+        
         cmd = [
             sys.executable,
-            FUSION_PY,
+            engine_path,
             "-m",
             str(mode),
             "-r",
@@ -673,6 +729,13 @@ def run_simulation_job(body: dict, job: dict | None = None) -> dict:
             "0",
             "-q",
         ]
+        
+        # Live mode flags
+        if is_live:
+            cmd += ["--live", "--currency", currency]
+            if api_key:
+                cmd += ["--api-key", api_key]
+        
         if seed is not None:
             cmd += ["--seed", str(seed)]
         if vault in (0, 1):
@@ -1209,6 +1272,11 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/run":
             body = self._body()
             try:
+                # Live mode validation
+                if body.get("live") and body.get("engine") != "fusion":
+                    self._json(400, {"ok": False, "error": "live mode only available for fusion engine"})
+                    return
+                
                 if body.get("async") in (True, 1, "1", "true"):
                     job_id = start_job(body)
                     self._json(
@@ -1229,6 +1297,28 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, RuntimeError) as e:
                 self._json(400, {"ok": False, "error": str(e)})
             except Exception as e:  # subprocess timeout etc.
+                self._json(500, {"ok": False, "error": f"{type(e).__name__}: {e}"})
+        elif path == "/run/live/status":
+            body = self._body()
+            try:
+                api_key = body.get("apiKey") or os.environ.get("STAKE_API_KEY") or ""
+                currency = str(body.get("currency") or "trx").lower()
+                
+                if not api_key:
+                    # Try to get from fusion.env
+                    fusion_cfg = parse_env(ENV_FUSION)
+                    api_key = fusion_cfg.get("STAKE_API_KEY", "")
+                
+                if not api_key:
+                    self._json(400, {"ok": False, "error": "STAKE_API_KEY not provided"})
+                    return
+                
+                result = test_live_connection(api_key, currency)
+                if result["connected"]:
+                    self._json(200, {"ok": True, **result})
+                else:
+                    self._json(400, {"ok": False, "error": result.get("error", "Connection failed")})
+            except Exception as e:
                 self._json(500, {"ok": False, "error": f"{type(e).__name__}: {e}"})
         elif path == "/calc":
             body = self._body()
