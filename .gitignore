@@ -19,3 +19,7 @@ Thumbs.db
 logs/
 *.log
 *.bak
+
+# Dice Dashboard build artifacts
+dice-dashboard/frontend/node_modules/
+dice-dashboard/frontend/dist/
