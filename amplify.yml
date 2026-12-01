@@ -1,0 +1,21 @@
+# AWS Amplify Hosting build spec (repo root).
+# The dashboard lives in dice-dashboard/frontend, so this is a monorepo spec:
+# Amplify builds only that folder and publishes its dist/ output.
+version: 1
+applications:
+  - appRoot: dice-dashboard/frontend
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - npm ci
+        build:
+          commands:
+            - npm run build
+      artifacts:
+        baseDirectory: dist
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - node_modules/**/*
