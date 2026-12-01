@@ -1,7 +1,7 @@
 # ==============================================================================
 # DICEBOT MULTI-MODE STRATEGY SCRIPT (Gambler.Bot 5.35 / IronPython Compatible)
 # Architecture: Single Source of Truth (SSOT) + Live CSV Stream Engine
-# stake_api_key=***REMOVED***
+# stake_api_key: use the STAKE_API_KEY environment variable (never commit a token)
 # ==============================================================================
 
 import os

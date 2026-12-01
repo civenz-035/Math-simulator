@@ -1,8 +1,7 @@
 # ==============================================================================
 # 💎 FUSION BOT v4.1 — Gambler.Bot / IronPython Edition
 # Ported from DICE.lua (แบบ A: แยก Profit + Reset Balance)
-# stake_api_key=***REMOVED***
-#stake_api_key2=***REMOVED***
+# stake_api_key: use the STAKE_API_KEY environment variable (never commit a token)
 # ==============================================================================
 # Architecture: IronPython compatible (Gambler.Bot 5.35+)
 #   - No argparse, no pathlib, no f-strings with complex expressions

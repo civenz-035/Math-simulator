@@ -1,7 +1,7 @@
 ------------------------------------------------------------
 -- ⚙ CONFIG ตั้งค่าได้ตามต้องการ
 ------------------------------------------------------------
---# stake_api_key=***REMOVED***
+--# stake_api_key: use the STAKE_API_KEY environment variable (never commit a token)
 
 -- 💰 Wager Mode Settings
 wager_chance = 98
