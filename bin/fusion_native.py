@@ -651,7 +651,8 @@ def run_simulation():
     if is_live:
         api_key = args.api_key or os.environ.get("STAKE_API_KEY") or cv("STAKE_API_KEY", "")
         if not api_key:
-            api_key = "***REMOVED***"
+            print(neg_c("  ❌ No Stake API key. Set STAKE_API_KEY in the environment or pass --api-key."))
+            return
         print(cn(220, f"\n  Connecting to Stake API ({args.url}) with currency '{currency.upper()}'..."))
         client = StakeClient(api_key=api_key, base_url=args.url)
         try:

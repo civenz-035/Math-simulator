@@ -2,7 +2,7 @@
 ------------------------------------------------------------
 -- 💎 FUSION BOT v4.0 - แบบ A (True Loss Detection + Safe Mode Switching + last_balance Fix)
 ------------------------------------------------------------
---=***REMOVED***
+-- stake_api_key: use the STAKE_API_KEY environment variable (never commit a token)
 ------------------------------------------------------------
 -- ⚙️ CONFIGURATION
 ------------------------------------------------------------
