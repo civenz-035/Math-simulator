@@ -2,7 +2,7 @@
 echo "no need to install just check dependency"
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-deps_path="${script_dir}/check-deps.sh"
+deps_path="${script_dir}/scripts/check-deps.sh"
 alias_path="${script_dir}/lib/alias.sh"
 
 # -- alias and deps check add to rcfiles

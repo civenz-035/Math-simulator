@@ -125,3 +125,4 @@ db(){ gameble "$@"; }
 export stake="$sim/bin/fusion_native.py"
 export simulator="$sim/bin/fusion_bot.py"
 
+alias run_deploy='bash $sim/scripts/deploy.sh'
