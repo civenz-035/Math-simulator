@@ -158,8 +158,11 @@ def parse_env(path: str) -> dict:
         return result
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         for line in f:
-            line = line.rstrip("\n")
-            if line.startswith("#") or "=" not in line:
+            # Strip BEFORE the comment test: config/fusion.env wraps long notes
+            # onto an indented continuation line ("            # 0 = ปิด Vault…"),
+            # and a raw startswith("#") turns that note into a phantom key "# 0".
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
                 continue
             key, _, val = line.partition("=")
             val = val.split("#", 1)[0].strip().strip("\"'")
@@ -212,7 +215,7 @@ def write_env(path: str, data: dict) -> int:
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         for line in f:
             raw = line.rstrip("\n")
-            if raw.startswith("#") or "=" not in raw:
+            if not raw.strip() or raw.strip().startswith("#") or "=" not in raw:
                 continue
             k, _, rest = raw.partition("=")
             _, sep, cmt = rest.partition("#")
@@ -222,7 +225,7 @@ def write_env(path: str, data: dict) -> int:
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         for line in f:
             raw = line.rstrip("\n")
-            if raw.startswith("#") or "=" not in raw:
+            if not raw.strip() or raw.strip().startswith("#") or "=" not in raw:
                 lines_out.append(raw)
                 continue
             key, _, _rest = raw.partition("=")

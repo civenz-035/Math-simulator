@@ -107,34 +107,50 @@ signal.signal(signal.SIGINT, _handle_sigint)
 _ENV_REF_RE = re.compile(r"\$\{(\w+)(?::-)?\}|\$(\w+)")
 
 def load_env_config(repo_root: Path) -> dict[str, str]:
+    """Read config/fusion.env, then config/dice.env for keys it leaves out.
+
+    Same contract as bin/fusion_bot.py: the first file read wins and later
+    files only fill gaps, so a key present in both keeps the fusion value.
+    FUSION_CONFIG / DICE_CONFIG override both paths.
+    """
     cfg: dict[str, str] = {}
     env_override = os.environ.get("FUSION_CONFIG") or os.environ.get("DICE_CONFIG")
     candidates = [
         Path(env_override) if env_override else None,
         repo_root / "config" / "fusion.env",
-        repo_root / "fusion.env",
         repo_root / "config" / "dice.env",
-        repo_root / "dice.env",
     ]
     for p in candidates:
-        if p and p.is_file():
-            try:
-                with open(p, encoding="utf-8", errors="replace") as f:
-                    for line in f:
-                        line = line.strip()
-                        if line and not line.startswith("#") and "=" in line:
-                            k, v = line.split("=", 1)
-                            v = v.split("#", 1)[0].strip().strip("\"'")
-                            cfg[k.strip()] = v
-                break
-            except Exception:
-                pass
+        if not p or not p.is_file():
+            continue
+        try:
+            with open(p, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    # strip() first: fusion.env wraps notes onto indented
+                    # continuation lines ("        # 0 = …") that would
+                    # otherwise parse as a phantom key.
+                    line = line.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        k, v = line.split("=", 1)
+                        v = v.split("#", 1)[0].strip().strip("\"'")
+                        cfg.setdefault(k.strip(), v)
+        except Exception:
+            pass
 
-    for _ in range(3):
+    # Process environment overrides (same prefixes the engines honour).
+    for k, v in os.environ.items():
+        if k in cfg or k.startswith(("FUSION_", "GLOBAL_", "WAGER_", "PROFIT_", "RISK_")):
+            cfg[k] = v
+
+    for _ in range(5):
         changed = False
         for k in list(cfg):
             v = cfg[k]
-            new_v = _ENV_REF_RE.sub(lambda m: cfg.get(m.group(1) or m.group(2), ""), v)
+            new_v = _ENV_REF_RE.sub(
+                lambda m: cfg.get(m.group(1) or m.group(2), "")
+                or os.environ.get(m.group(1) or m.group(2), ""),
+                v,
+            )
             if new_v != v:
                 cfg[k] = new_v
                 changed = True
@@ -150,6 +166,113 @@ def _gv(cfg: dict[str, str], key: str, default, cast_type=str):
         return cast_type(v)
     except Exception:
         return default
+
+
+# ── Fusion engine math (mirrors bin/fusion_bot.py) ───────────────────────────
+def payout_for(chance_pct: float, house_edge: float) -> float:
+    """Stake dice payout: (1 - HE%) / chance, clamped the same way."""
+    cd = max(0.0001, min(0.9999, chance_pct / 100.0))
+    payout = (1.0 - house_edge / 100.0) / cd if house_edge > 0 else 0.99 / cd
+    return max(payout, 1.0001)
+
+def loss_mul_for(chance_pct: float, bonus_pct: float, use_he: bool, house_edge: float) -> float:
+    """Martingale multiplier the engine uses when AUTO_CAL_LOSS_MUL=1."""
+    payout = payout_for(chance_pct, house_edge if use_he else 0.0)
+    return 1.0 + (1.0 + bonus_pct / 100.0) / (payout - 1.0)
+
+def dynamic_allowed_losses(chance_pct: float, risk_alpha: float) -> int:
+    """Max consecutive losses keeping P(ruin) <= risk_alpha (engine formula)."""
+    p = max(0.0001, min(0.9999, chance_pct / 100.0))
+    q = 1.0 - p
+    if q >= 1.0:
+        return 999
+    alpha = max(1e-12, min(0.9999, risk_alpha))
+    return max(3, int(math.ceil(math.log(alpha) / math.log(q))))
+
+def read_fusion_config(cfg: dict[str, str]) -> dict:
+    """Resolve every fusion.env strategy key into effective, display-ready values.
+
+    Auto-calculated settings are derived with the engine formulas, so the
+    monitor shows what the bot actually runs with instead of a manual field
+    the bot ignores.
+    """
+    main_mode = _gv(cfg, "FUSION_MAIN_MODE", 2, int)
+    house_edge = _gv(cfg, "HE", 1.0, float)
+
+    auto_chance = _gv(cfg, "FUSION_AUTO_CHANCE", 0, int) != 0
+    chance_min = _gv(cfg, "FUSION_CHANCE_MIN", 0.5, float)
+    chance_max = _gv(cfg, "FUSION_CHANCE_MAX", 0.88, float)
+    chance_fixed = _gv(cfg, "FUSION_CHANCE_FIXED", chance_min, float)
+    wager_chance = _gv(cfg, "FUSION_WAGER_CHANCE", 98.0, float)
+
+    auto_base = _gv(cfg, "AUTO_CAL_BASE_BET", 1, int) != 0
+    manual_base = _gv(
+        cfg, "FUSION_MANUAL_BASE_BET", _gv(cfg, "BASE_BET", 0.0001, float), float
+    )
+
+    auto_mul = _gv(cfg, "AUTO_CAL_LOSS_MUL", 1, int) != 0
+    manual_mul = _gv(
+        cfg, "FUSION_MANUAL_LOSS_MUL", _gv(cfg, "LOSS_MUL", 1.05, float), float
+    )
+    risk_bonus = _gv(cfg, "FUSION_RISK_BONUS_PCT", 10.0, float)
+
+    auto_allowed = _gv(
+        cfg, "AUTO_CAL_ALLOWED_LOSS", _gv(cfg, "FUSION_AUTO_CAL_ALLOWED_LOSS", 1, int), int
+    ) != 0
+    risk_alpha = _gv(
+        cfg, "FUSION_RISK_ALPHA", _gv(cfg, "RISK_ALPHA", 0.001, float), float
+    )
+    manual_allowed = _gv(cfg, "FUSION_ALLOWED_LOSSES", 14, int)
+
+    # Chance the engine sizes its divisor against when not randomising.
+    ref_chance = (
+        wager_chance if main_mode == 1 else (chance_min if auto_chance else chance_fixed)
+    )
+
+    allowed_losses = (
+        dynamic_allowed_losses(ref_chance, risk_alpha) if auto_allowed else manual_allowed
+    )
+    loss_mul = (
+        loss_mul_for(ref_chance, risk_bonus, main_mode == 2, house_edge)
+        if auto_mul
+        else manual_mul
+    )
+
+    return {
+        "main_mode": main_mode,
+        "strategy": "WAGER FOCUS + RECOVERY" if main_mode == 1 else "PROFIT FOCUS",
+        "strategy_short": "WAGER+RECOVERY" if main_mode == 1 else "PROFIT FOCUS",
+        "enable_vault": _gv(cfg, "FUSION_ENABLE_VAULT", 1, int) != 0,
+        "house_edge": house_edge,
+        "start_balance": _gv(cfg, "START_BALANCE", 0.0, float),
+        "min_bet": _gv(cfg, "FUSION_MIN_BET", 0.00000001, float),
+        "auto_base_bet": auto_base,
+        "manual_base_bet": manual_base,
+        "auto_loss_mul": auto_mul,
+        "manual_loss_mul": manual_mul,
+        "risk_bonus_pct": risk_bonus,
+        "auto_allowed_loss": auto_allowed,
+        "risk_alpha": risk_alpha,
+        "manual_allowed_losses": manual_allowed,
+        "allowed_losses": allowed_losses,
+        "auto_chance": auto_chance,
+        "chance_min": chance_min,
+        "chance_max": chance_max,
+        "chance_fixed": chance_fixed,
+        "chance": ref_chance,
+        "loss_mul": loss_mul,
+        "wager_chance": wager_chance,
+        "wager_bet_pct": _gv(cfg, "FUSION_WAGER_BET_PCT", 2.5, float),
+        "wager_target": _gv(
+            cfg, "FUSION_WAGER_TARGET", _gv(cfg, "WAGER_TARGET", 100.0, float), float
+        ),
+        "enable_wager_target": _gv(cfg, "FUSION_ENABLE_WAGER_TARGET", 1, int) != 0,
+        "loss_cut_pct": _gv(cfg, "FUSION_LOSS_CUT_PCT", 4.0, float),
+        "recover_profit_pct": _gv(cfg, "FUSION_RECOVER_PROFIT_PCT", 1.0, float),
+        "stop_profit": _gv(cfg, "FUSION_STOP_PROFIT", 0.2, float),
+        "stop_loss": _gv(cfg, "FUSION_STOP_LOSS", 0.0, float),
+        "stop_streak": _gv(cfg, "FUSION_STOP_LOSS_STREAK", 0, int),
+    }
 
 # ── Target Resolution & CSV Path Locator ─────────────────────────────────────
 def normalize_target_name(t: str | None) -> str:
@@ -311,9 +434,33 @@ def main():
         current_target = explicit_target or "real"
 
     cfg = load_env_config(repo_root)
-    wager_target = _gv(cfg, "FUSION_WAGER_TARGET", _gv(cfg, "WAGER_TARGET", 100.0, float), float)
-    loss_cut_pct = _gv(cfg, "FUSION_LOSS_CUT_PCT", 4.0, float)
-    allowed_losses = _gv(cfg, "FUSION_ALLOWED_LOSSES", 600, int)
+    view = read_fusion_config(cfg)
+    wager_target = view["wager_target"]
+    loss_cut_pct = view["loss_cut_pct"]
+    allowed_losses = view["allowed_losses"]
+
+    # ── Display strings (single source: the values just resolved) ──
+    vault_txt = "ON (Vault)" if view["enable_vault"] else "OFF (Compound)"
+    base_txt = "auto" if view["auto_base_bet"] else f"{view['manual_base_bet']:.8f}"
+    if view["main_mode"] == 1:
+        chance_txt = f"wager {view['wager_chance']:.2f}%"
+    elif view["auto_chance"]:
+        chance_txt = f"auto {view['chance_min']:.2f}-{view['chance_max']:.2f}%"
+    else:
+        chance_txt = f"fixed {view['chance_fixed']:.2f}%"
+    mul_txt = (
+        f"auto (+{view['risk_bonus_pct']:.0f}%)"
+        if view["auto_loss_mul"]
+        else f"{view['manual_loss_mul']:.4f}x"
+    )
+    allowed_txt = (
+        f"{view['allowed_losses']} (auto {view['risk_alpha'] * 100:.2f}%)"
+        if view["auto_allowed_loss"]
+        else str(view["allowed_losses"])
+    )
+    stop_txt = f"+{view['stop_profit'] * 100:.0f}%" if view["stop_profit"] > 0 else "off"
+    stopl_txt = f"-{view['stop_loss'] * 100:.0f}%" if view["stop_loss"] > 0 else "off"
+    minbet_txt = f"{view['min_bet']:.8f}"
 
     # Resolve target file
     csv_path, target_badge, target_label = resolve_target_file(repo_root, current_target, args.csv)
@@ -413,6 +560,12 @@ def main():
         lines: list[str] = []
         lines.append(header_line(cn(51, f"💎 FUSION BOT v4.2 — {target_badge}", True), W + 2))
         lines.append(pad_line(f"Source File: {cya_c(str(csv_path.name))}", W))
+        lines.append(pad_line(
+            f"Config  : {_wc(view['strategy'])} │ Vault {_wc(vault_txt)} │ Base {yel_c(base_txt)}", W
+        ))
+        lines.append(pad_line(
+            f"          {cya_c(chance_txt)} │ Mul {yel_c(mul_txt)} │ Allowed {_wc(allowed_txt)}", W
+        ))
         lines.append(pad_line("─" * W, W))
         lines.append(pad_line("", W))
         lines.append(pad_line(f"  {yel_c('⏳ Waiting for bets to start stream...')} ", W))
@@ -469,6 +622,20 @@ def main():
         lines.append(header_line(cn(51, f"💎 FUSION BOT v4.2 — {target_badge}", True), W + 2))
         lines.append(col_row(f"Mode: {mode_badge}", f"Round: {_wc(str(round_num))}", 42, W))
         lines.append(col_row(f"Src : {cya_c(csv_path.name)} ({target_label})", f"Win/Loss: {pos_c(str(win_count))}/{neg_c(str(lose_count))}", 42, W))
+        # Config block — every value here is resolved from config/fusion.env,
+        # so what the monitor shows is what the engine is running.
+        lines.append(col_row(
+            f"⚙  {_wc(view['strategy_short'])} │ Vault: {_wc(vault_txt)}",
+            f"Base: {yel_c(base_txt)}", 42, W,
+        ))
+        lines.append(col_row(
+            f"🎲 {cya_c(chance_txt)} │ Mul: {yel_c(mul_txt)}",
+            f"Allowed: {_wc(allowed_txt)}", 42, W,
+        ))
+        lines.append(col_row(
+            f"🛡 Stop: {pos_c(stop_txt)} / {neg_c(stopl_txt)} │ Streak: {_wc(str(view['stop_streak']) if view['stop_streak'] else 'off')}",
+            f"Min: {_gr(minbet_txt)}", 42, W,
+        ))
         lines.append(pad_line("─" * W, W))
 
         lines.append(col_row(
@@ -684,21 +851,20 @@ def main():
 
             if chance_val <= 0:
                 if "WAGER" in mode_str.upper():
-                    chance_val = _gv(cfg, "FUSION_WAGER_CHANCE", 98.0, float)
+                    chance_val = view["wager_chance"]
                     loss_mul_val = 1.0
                 else:
-                    chance_val = _gv(cfg, "FUSION_CHANCE_FIXED", 35.0, float)
-                    if _gv(cfg, "AUTO_CAL_LOSS_MUL", 1, int) != 0:
-                        risk_bonus = _gv(cfg, "FUSION_RISK_BONUS_PCT", 10.0, float)
-                        he = _gv(cfg, "HE", 1.0, float)
-                        p_win = max(0.0001, min(0.9999, chance_val / 100.0))
-                        mult = (1.0 - he / 100.0) / p_win
-                        loss_mul_val = 1.0 + (mult - 1.0) * (1.0 + risk_bonus / 100.0)
+                    chance_val = view["chance_fixed"] if not view["auto_chance"] else view["chance"]
+                    if view["auto_loss_mul"]:
+                        # Engine formula: 1 + (1 + bonus%) / (payout - 1)
+                        loss_mul_val = loss_mul_for(
+                            chance_val, view["risk_bonus_pct"],
+                            view["main_mode"] == 2, view["house_edge"],
+                        )
                     else:
-                        loss_mul_val = _gv(cfg, "FUSION_MANUAL_LOSS_MUL", 1.05, float)
+                        loss_mul_val = view["manual_loss_mul"]
             if payout_val <= 0 and chance_val > 0:
-                he = _gv(cfg, "HE", 1.0, float)
-                payout_val = (100.0 - he) / chance_val
+                payout_val = payout_for(chance_val, view["house_edge"])
 
             if r_num <= last_processed_round and last_processed_round > 0:
                 continue
