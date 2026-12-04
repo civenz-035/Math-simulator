@@ -76,6 +76,38 @@ Deployed topology (do not mix this up with local dev):
 - Full detail: `dice-dashboard/docs/DEPLOY_LIGHTSAIL.md` and
   `dice-dashboard/docs/FUSION_LIVE_API.md`.
 
+## Operations (production — read before touching it)
+
+Full runbook: **`docs/RUNBOOK.md`** (inventory, deploy, recovery, failure table,
+QA checklist). The non-obvious essentials:
+
+- **Nothing runs on the home PC.** Static site + Caddy = Lightsail
+  `32.236.222.3`; `/api/*` = phone `100.110.26.16:7374`. The PC is dev-only
+  (no backend, port 7374 free).
+- Health: `curl -s https://32-236-222-3.sslip.io/api/health` → 200 and
+  `{"status":"ok",...}`. 502 = phone asleep / Termux killed / Tailscale off.
+- Control the phone service (port **8022**, user `u0_a331`, key
+  `~/.ssh/dice-termux`):
+  `export SVDIR="$PREFIX/var/service"` is required in non-login shells;
+  `sv status|restart dice-api`; logs at `~/dice-lab/logs/service/current`.
+  `sv up` does **not** restart a running service.
+- Deploy backend: `deploy/termux-setup.sh` once (deps + runit + boot hook),
+  then `deploy/termux-sync.sh` (never clobbers the phone config). Deploy
+  frontend: `npm run build` + `scp dist/.` to `/var/www/dice`.
+- `~/dice-lab/config/fusion.env` on the phone is the LIVE SSOT (33 writable
+  keys). The dashboard writes it via `POST /api/fusion/config`; secrets are
+  rejected by pattern; writes are atomic and skip no-ops.
+- Never run `publish.sh`, `lightsail-setup.sh`, `install.sh`, `update.sh`.
+  Never `git reset --hard` in `/opt/dice-lab` (files there were scp'd, HEAD is
+  old `2cccb70`).
+- `remote: fatal error in commit_refs_rules` is a **GitHub-side** rule-engine
+  failure, not a rule violation; retry. The repo has 0 rulesets. Real rule
+  violations say `GH013`.
+- A real LIVE round with a valid key is still **unverified** end-to-end; the
+  key is never stored, so it must be pasted in the LIVE bar.
+- `StableNumberInput` fires `onChange` only on blur — UI tests must Tab/Enter
+  after filling.
+
 ## Commands
 
 ```bash
