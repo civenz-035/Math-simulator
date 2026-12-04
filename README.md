@@ -182,6 +182,7 @@ cloud so the dashboard loads even when the phone is asleep.
 - server-side safety caps apply even if the UI is wrong (`docs/FUSION_LIVE_API.md`)
 
 Setup, deploy and recovery: [`dice-dashboard/README.md`](dice-dashboard/README.md),
+[`docs/RUNBOOK.md`](docs/RUNBOOK.md),
 [`dice-dashboard/docs/DEPLOY_LIGHTSAIL.md`](dice-dashboard/docs/DEPLOY_LIGHTSAIL.md).
 
 ## Configuration
