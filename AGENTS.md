@@ -4,8 +4,9 @@ Monte-Carlo bankroll simulator (`bin/roll.py`) plus a separate "fusion" bot fami
 (`bin/fusion_*`). Pure Python stdlib + bash; no package manager, test suite, lint,
 build, or CI. Python >= 3.9; bash >= 4 for the bash engine.
 
-`README.md` documents only the `roll.py` simulator. It is stale for the fusion
-engines and the live Stake connector — trust the code and this file.
+`README.md` documents the `roll.py` simulator, the web lab and the dashboard
+topology. `dice-dashboard/README.md` + `dice-dashboard/docs/` cover the web UI
+and the live API. When docs disagree with the code, trust the code and this file.
 
 ## Live-money safety (read first)
 
@@ -15,10 +16,9 @@ engines and the live Stake connector — trust the code and this file.
   inside Gambler.Bot. `fusion_native.py` defaults to mock; do not run `--live`,
   and avoid `--status` (it opens a network session), unless the user explicitly
   asks.
-- A live Stake token is committed in `config/fusion.env` and several
-  Gambler.Bot scripts (`bin/fusion_bot_gamblerbot.py`, `bin/dice_script.py`,
-  `bin/DICE.lua`), plus a fallback in `bin/fusion_native.py`. Never print, copy,
-  or commit it; prefer the `STAKE_API_KEY` environment variable.
+- A live Stake token is **not** committed: the tracked `config/fusion.env` keeps
+  `STAKE_API_KEY` empty on purpose. If one is ever added locally, never print,
+  copy or commit it; prefer the `STAKE_API_KEY` environment variable.
 - `gmm` / `gbb` are shell aliases from `lib/alias.sh`, not repo executables.
   `gmm -n --live` is the real-money path that `--status` prints.
 - README's "no network / no wagering" disclaimer covers only `bin/roll.py`; it
@@ -45,6 +45,36 @@ Two independent stacks:
   math; `lib/lua/` — historical Lua copies, not referenced by current engines.
 - Fusion strategy math is duplicated in `fusion_bot.py`, `fusion_native.py`, and
   `fusion_bot_gamblerbot.py`; there is no shared module. Mirror logic changes.
+
+## Dashboard (dice-dashboard/)
+
+Third stack: React + TypeScript (Vite) frontend, FastAPI backend in
+`dice-dashboard/backend/live_api.py`, engine math ported to TypeScript in
+`frontend/src/lib/fusion.ts`. It reads the same `config/fusion.env`.
+
+Deployed topology (do not mix this up with local dev):
+
+| Piece | Where |
+|---|---|
+| Static build + Caddy/TLS | Lightsail `dice-lab`, web root `/var/www/dice`, <https://32-236-222-3.sslip.io> |
+| `/api/*` (FastAPI) | Android phone under Termux, `100.110.26.16:7374` over Tailscale, runit service `dice-api` |
+| LIVE config SSOT | `~/dice-lab/config/fusion.env` **on the phone** |
+
+- Stake is behind Cloudflare and rejects AWS datacenter IPs, so the API must
+  leave from a residential connection; the phone replaces the always-on PC.
+- Fusion edits on the web write to that file via `POST /api/fusion/config`
+  (whitelisted keys, atomic rewrite, never `STAKE_API_KEY`).
+- Backend deploy: first-time/rebuilt phone gets
+  `deploy/termux-setup.sh` piped over ssh (deps + runit service + boot hook),
+  then `bash dice-dashboard/deploy/termux-sync.sh` for code updates (it never
+  clobbers the phone config). Frontend deploy: `npm run build` then copy
+  `dist/` to `/var/www/dice`.
+- Termux deps are pinned to FastAPI 0.115.6 + pydantic 1.x: pydantic v2 has no
+  Android wheel and would have to compile `pydantic-core` from Rust.
+- `dice-dashboard/deploy/publish.sh` and `lightsail-setup.sh` describe the
+  retired all-on-the-box design — do not run them (they clobber the Caddyfile).
+- Full detail: `dice-dashboard/docs/DEPLOY_LIGHTSAIL.md` and
+  `dice-dashboard/docs/FUSION_LIVE_API.md`.
 
 ## Commands
 
