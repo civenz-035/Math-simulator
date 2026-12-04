@@ -89,12 +89,13 @@ deploy_frontend() {
     echo "=============================="
     
     # Build the frontend
-    cd frontend
+    cd ~/simulator/dice-dashboard/frontend &&
+    pwd &&
     echo "Installing dependencies..."
     npm install --silent
     echo "Building frontend..."
     npm run build --silent
-    cd ..
+    cd ~
     
     echo "✅ Frontend built successfully"
 }
