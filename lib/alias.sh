@@ -80,7 +80,8 @@ sim="${sim:-$(cd -- "$_alias_sh_dir/.." && pwd)}"
 dmenu(){ "$_alias_sh_dir/../bin/menu.sh" "$@"; }
 alias dmn='dmenu' 
 
-gameble(){
+
+gbb(){
 	
 	local py_cmd
 
