@@ -4,19 +4,8 @@
 # ------------------------------------------------------------
 
 
-# -- custom flag 
-d-start_help(){
-	echo "usage: 
-	d-start 
-	-h|--help           แสดงวิธีใช้
-	-mc|--mode-conf <mode 1-5>
-	-wm|--wager-conf <basebet> <bet_pct %> <winchance%>
-	-st|--stop-conf <upper_balance> <lower_balance>
-	-gc|--global-conf <start_balance> <lose.mul> <basebet> <winchance%>
-	ระบุ flag เหล่านี้เป็นชุด ๆ ได้ แล้วส่งส่วนที่เหลือต่อให้ simulator
-	"
-	
-}
+
+
 d-start(){
 
 
@@ -31,7 +20,7 @@ d-start(){
 				export WAGER_BET_PCT="${3}";
 				export WAGER_WIN_CHANCE="${4}";
 				shift 4
-			    ;;	
+			    ;;
 			-st|--stop-conf)
 				export CUSTOM_UPPER_LIMIT_BALANCE="$2";
 				export CUSTOM_LOWER_LIMIT_BALANCE="$3"
@@ -59,7 +48,7 @@ d-start(){
 	done
 	case "$1" in
 			-h|--help)
-				d-start_help;
+				#d-start_help;
 				return 0
 				;;
 	esac
