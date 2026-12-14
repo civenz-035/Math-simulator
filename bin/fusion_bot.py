@@ -133,11 +133,9 @@ def load_env_config() -> dict[str, str]:
         repo_root / "config" / "fusion.env",
         repo_root / "fusion.env",
         Path.cwd() / "config" / "fusion.env",
-        Path(r"c:\Users\User\simulator\config\fusion.env"),
         repo_root / "config" / "dice.env",
         repo_root / "dice.env",
         Path.cwd() / "config" / "dice.env",
-        Path(r"c:\Users\User\simulator\config\dice.env"),
     ]
     env_path = None
     for p in candidates:

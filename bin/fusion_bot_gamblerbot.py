@@ -28,11 +28,9 @@ ENV_FILE_CANDIDATES = [
     os.path.normpath(os.path.join(_base_dir, "..", "config", "fusion.env")),
     os.path.normpath(os.path.join(_base_dir, "..", "simulator", "config", "fusion.env")),
     os.path.normpath(os.path.join(_base_dir, "config", "fusion.env")),
-    r"c:\Users\User\simulator\config\fusion.env",
     os.path.normpath(os.path.join(_base_dir, "..", "config", "dice.env")),
     os.path.normpath(os.path.join(_base_dir, "..", "simulator", "config", "dice.env")),
     os.path.normpath(os.path.join(_base_dir, "config", "dice.env")),
-    r"c:\Users\User\simulator\config\dice.env",
 ]
 
 _ENV_REF_RE = re.compile(r"\$\{(\w+)(?::-)?}|\$(\w+)")
@@ -97,13 +95,11 @@ CSV_REAL_CANDIDATES = [
     os.path.normpath(os.path.join(_base_dir, "..", "logs", "dice_session_real.csv")),
     os.path.normpath(os.path.join(_base_dir, "..", "simulator", "logs", "dice_session_real.csv")),
     os.path.normpath(os.path.join(_base_dir, "logs", "dice_session_real.csv")),
-    r"c:\Users\User\simulator\logs\dice_session_real.csv",
 ]
 CSV_LATEST_CANDIDATES = [
     os.path.normpath(os.path.join(_base_dir, "..", "logs", "dice_session_latest.csv")),
     os.path.normpath(os.path.join(_base_dir, "..", "simulator", "logs", "dice_session_latest.csv")),
     os.path.normpath(os.path.join(_base_dir, "logs", "dice_session_latest.csv")),
-    r"c:\Users\User\simulator\logs\dice_session_latest.csv",
 ]
 
 _csv_path = None

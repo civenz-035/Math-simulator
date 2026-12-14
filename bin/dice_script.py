@@ -17,7 +17,6 @@ ENV_FILE_CANDIDATES = [
     os.path.join(_base_dir, "..", "simulator", "config", "dice.env"),
     os.path.join(_base_dir, "simulator", "config", "dice.env"),
     os.path.join(_base_dir, "config", "dice.env"),
-    r"c:\Users\User\Desktop\dicebot5.35\simulator\config\dice.env",
 ]
 
 _ENV_REF_RE = re.compile(r"\$\{(\w+)(?::-)?\}|\$(\w+)")
@@ -67,7 +66,6 @@ def _get_csv_path():
         os.path.join(_base_dir, "..", "simulator", "logs"),
         os.path.join(_base_dir, "simulator", "logs"),
         os.path.join(_base_dir, "logs"),
-        r"c:\Users\User\Desktop\dicebot5.35\simulator\logs",
     ]
     for d in candidates:
         norm_d = os.path.normpath(d)
