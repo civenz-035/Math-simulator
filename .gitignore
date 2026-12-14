@@ -23,3 +23,5 @@ logs/
 # Dice Dashboard build artifacts
 dice-dashboard/frontend/node_modules/
 dice-dashboard/frontend/dist/
+# Local config backup (contains live API keys — never commit)
+configbk/fusion.env
