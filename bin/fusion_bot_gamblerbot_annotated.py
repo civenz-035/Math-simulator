@@ -181,11 +181,11 @@ ENV_FILE_CANDIDATES = [
     os.path.normpath(os.path.join(_base_dir, "..", "config", "fusion.env")),
     os.path.normpath(os.path.join(_base_dir, "..", "simulator", "config", "fusion.env")),
     os.path.normpath(os.path.join(_base_dir, "config", "fusion.env")),
-    r"c:\Users\User\simulator\config\fusion.env",
+    os.path.join(os.environ.get("DICE_SIM_DIR") or os.path.join(os.path.expanduser("~"), "projects", "simulator"), "config", "fusion.env"),
     os.path.normpath(os.path.join(_base_dir, "..", "config", "dice.env")),
     os.path.normpath(os.path.join(_base_dir, "..", "simulator", "config", "dice.env")),
     os.path.normpath(os.path.join(_base_dir, "config", "dice.env")),
-    r"c:\Users\User\simulator\config\dice.env",
+    os.path.join(os.environ.get("DICE_SIM_DIR") or os.path.join(os.path.expanduser("~"), "projects", "simulator"), "config", "dice.env"),
 ]
 
 # regex สำหรับแทนที่ตัวแปรในค่า config เช่น ${START_BALANCE} หรือ $HE
@@ -360,7 +360,7 @@ CSV_FILE_CANDIDATES = [
     os.path.normpath(os.path.join(_base_dir, "..", "logs", "dice_session_latest.csv")),
     os.path.normpath(os.path.join(_base_dir, "..", "simulator", "logs", "dice_session_latest.csv")),
     os.path.normpath(os.path.join(_base_dir, "logs", "dice_session_latest.csv")),
-    r"c:\Users\User\simulator\logs\dice_session_latest.csv",
+    os.path.join(os.environ.get("DICE_SIM_DIR") or os.path.join(os.path.expanduser("~"), "projects", "simulator"), "logs", "dice_session_latest.csv"),
 ]
 
 _csv_path = None  # path ที่เลือกได้ (กำหนดตอน _init_csv)

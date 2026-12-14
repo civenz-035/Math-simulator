@@ -133,16 +133,17 @@ def load_env_config() -> dict[str, str]:
     cfg: dict[str, str] = {}
     repo_root = Path(__file__).resolve().parent.parent
     env_override = os.environ.get("FUSION_CONFIG") or os.environ.get("DICE_CONFIG")
+    sim_root = Path(os.environ.get("DICE_SIM_DIR") or (Path.home() / "projects" / "simulator"))
     candidates = [
         Path(env_override) if env_override else None,
         repo_root / "config" / "fusion.env",
         repo_root / "fusion.env",
         Path.cwd() / "config" / "fusion.env",
-        Path(r"c:\Users\User\simulator\config\fusion.env"),
+        sim_root / "config" / "fusion.env",
         repo_root / "config" / "dice.env",
         repo_root / "dice.env",
         Path.cwd() / "config" / "dice.env",
-        Path(r"c:\Users\User\simulator\config\dice.env"),
+        sim_root / "config" / "dice.env",
     ]
     env_path = None
     for p in candidates:
@@ -484,12 +485,13 @@ def run_status_check(cfg: dict[str, str], args: argparse.Namespace):
     
     W = 74
     repo_root = _REPO_ROOT
+    sim_root = Path(os.environ.get("DICE_SIM_DIR") or (Path.home() / "projects" / "simulator"))
     candidates = [
         Path(os.environ.get("FUSION_CONFIG") or ""),
         repo_root / "config" / "fusion.env",
         repo_root / "fusion.env",
         Path.cwd() / "config" / "fusion.env",
-        Path(r"c:\Users\User\simulator\config\fusion.env"),
+        sim_root / "config" / "fusion.env",
     ]
     cfg_file = next((p for p in candidates if p and p.is_file()), repo_root / "config" / "fusion.env")
 

@@ -297,24 +297,26 @@ def resolve_target_file(repo_root: Path, target_norm: str, custom_path: str | No
 
     logs_dir = repo_root / "logs"
 
+    sim_root = Path(os.environ.get("DICE_SIM_DIR") or (Path.home() / "projects" / "simulator"))
+
     real_candidates = [
         logs_dir / "dice_session_real.csv",
         logs_dir / "dice_session_gamblerbot.csv",
         repo_root.parent / "logs" / "dice_session_real.csv",
-        Path(r"c:\Users\User\simulator\logs\dice_session_real.csv"),
+        sim_root / "logs" / "dice_session_real.csv",
     ]
 
     sim_candidates = [
         logs_dir / "dice_session_sim.csv",
         repo_root.parent / "logs" / "dice_session_sim.csv",
-        Path(r"c:\Users\User\simulator\logs\dice_session_sim.csv"),
+        sim_root / "logs" / "dice_session_sim.csv",
     ]
 
     latest_candidates = [
         logs_dir / "dice_session_latest.csv",
         repo_root.parent / "logs" / "dice_session_latest.csv",
         Path.cwd() / "logs" / "dice_session_latest.csv",
-        Path(r"c:\Users\User\simulator\logs\dice_session_latest.csv"),
+        sim_root / "logs" / "dice_session_latest.csv",
     ]
 
     if target_norm == "real":
